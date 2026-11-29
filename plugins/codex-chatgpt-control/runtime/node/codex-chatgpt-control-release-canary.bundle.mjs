@@ -12669,7 +12669,7 @@ function fnv1a32Hex(text) {
   }
   return (hash >>> 0).toString(16).padStart(8, "0");
 }
-async function readWaitDomSnapshot(page) {
+async function readWaitDomSnapshot(page, maxPreviewChars = 0) {
   if (typeof page.evaluate !== "function") {
     return void 0;
   }
@@ -12720,18 +12720,31 @@ async function readWaitDomSnapshot(page) {
       if (button.matches("[data-testid='stop-button'], [data-testid*='stop' i]")) return true;
       if (button.closest("[data-testid*='composer' i], [aria-label*='composer' i]") !== null) return true;
       const form = button.closest("form");
-      return form?.querySelector("textarea, [contenteditable='true'], [role='textbox']") !== null;
+      return form != null && form.querySelector("textarea, [contenteditable='true'], [role='textbox']") !== null;
     };
-    const visibleStopButtons = Array.from(document.querySelectorAll("button")).filter((button) => isVisible(button) && button.disabled !== true && button.getAttribute("aria-disabled") !== "true" && isScopedStopControl(button) && matchingLabels2(button, args.send).length === 0 && matchingLabels2(button, args.stop).length > 0);
+    const enabled = (element) => !element.disabled && element.getAttribute("aria-disabled") !== "true";
+    const visibleStopButtons = Array.from(document.querySelectorAll("button")).filter((button) => isScopedStopControl(button) && enabled(button) && isVisible(button) && matchingLabels2(button, args.send).length === 0 && matchingLabels2(button, args.stop).length > 0);
     const activeSignals = [...new Set(visibleStopButtons.flatMap((button) => matchingLabels2(button, args.stop)))];
     const latestAssistantTurn = latestAssistant?.closest("[data-testid^='conversation-turn']") ?? Array.from(document.querySelectorAll("[data-testid^='conversation-turn']")).at(-1) ?? (latestAssistant?.hasAttribute?.("data-chatgpt-search-unit-key") === true ? latestAssistant : void 0);
     const stoppedSignals = latestAssistantTurn === void 0 ? [] : [...new Set(Array.from(latestAssistantTurn.querySelectorAll(
       "button, [role='status'], [aria-label], [title], p, span, div"
     )).filter((element) => isVisible(element)).flatMap((element) => matchingLabels2(element, args.stopped)))];
+    const hasIdleComposer = () => {
+      const editors = Array.from(document.querySelectorAll(
+        "main textarea:not([readonly]), main [contenteditable='true']"
+      )).filter((editor2) => editor2.id !== "pending-home-input" && enabled(editor2) && editor2.closest("[aria-busy='true'], [aria-disabled='true'], [aria-readonly='true'], [role='dialog'], [data-message-author-role], [data-chatgpt-search-unit-key]") === null && isVisible(editor2));
+      if (editors.length !== 1) return false;
+      const editor = editors[0];
+      const composer = editor.closest("form") ?? editor.closest("[data-testid*='composer' i], [aria-label*='composer' i]");
+      if (composer === null) return false;
+      return Array.from(composer.querySelectorAll("button")).some((button) => enabled(button) && matchingLabels2(button, args.stop).length === 0 && (matchingLabels2(button, args.send).length > 0 || normalizeLower(button.getAttribute("aria-label")) === "start voice") && isVisible(button));
+    };
+    const active = activeSignals.length > 0;
+    const stopped = stoppedSignals.length > 0;
     const generation = {
-      observed: true,
-      active: activeSignals.length > 0,
-      stopped: stoppedSignals.length > 0,
+      observed: active || stopped || hasIdleComposer(),
+      active,
+      stopped,
       signals: [.../* @__PURE__ */ new Set([...activeSignals, ...stoppedSignals])].slice(0, 5)
     };
     const turns = Array.from(document.querySelectorAll("[data-testid^='conversation-turn']"));
@@ -12773,13 +12786,17 @@ async function readWaitDomSnapshot(page) {
     };
     if (latestAssistantTurnIndex !== void 0) snapshot.latestAssistantTurnIndex = latestAssistantTurnIndex;
     if (hasResponseActions !== void 0) snapshot.hasResponseActions = hasResponseActions;
+    if (args.maxPreviewChars > 0 && normalizedText.length > 0) {
+      snapshot.latestAssistantPreview = normalizedText.slice(0, args.maxPreviewChars);
+    }
     return snapshot;
   }, {
     transient: [...localeLabels.transientAssistant],
     stop: [...localeLabels.stopControl],
     stopped: [...localeLabels.stoppedAssistant],
     send: [...localeLabels.sendButton],
-    actions: [...localeLabels.responseActions]
+    actions: [...localeLabels.responseActions],
+    maxPreviewChars
   });
 }
 
@@ -13489,7 +13506,8 @@ async function waitForMessage(env, args = {}) {
         context: await contextFromPage(page)
       });
     }
-    const metadataComplete = targetReached && snapshot.text.length > 0 && !snapshot.text.transient && Date.now() - lastChangedAt >= stableMs && snapshot.generation.observed && !snapshot.generation.active && !snapshot.generation.stopped && hasResponseActions;
+    const generationInspected = snapshot.generation.observed || probeResult.ok && probeResult.value !== void 0;
+    const metadataComplete = targetReached && snapshot.text.length > 0 && !snapshot.text.transient && Date.now() - lastChangedAt >= stableMs && generationInspected && !snapshot.generation.active && !snapshot.generation.stopped && hasResponseActions;
     if (metadataComplete) {
       const latestText = normalizeWhitespace(await fetchLatestAssistantText(page) ?? "");
       const fetchedMetadata = waitTextMetadata(latestText);
@@ -13497,7 +13515,7 @@ async function waitForMessage(env, args = {}) {
         latestText,
         stableMs,
         textStableForMs: Date.now() - lastChangedAt,
-        generation: snapshot.generation,
+        generation: { ...snapshot.generation, observed: generationInspected },
         hasResponseActions
       };
       if (fetchedMetadata.hash === snapshot.text.hash && isResponseComplete(completionSnapshot)) {
@@ -13590,7 +13608,7 @@ async function waitSnapshotFromProbeResult(page, result3, previousAssistantTurnC
   }
   return fallbackWaitSnapshot(page, previousAssistantTurnCount);
 }
-async function fallbackWaitSnapshot(page, previousAssistantTurnCount) {
+async function fallbackWaitSnapshot(page, previousAssistantTurnCount, maxPreviewChars = 0) {
   const progress = await fallbackAssistantProgressSnapshot(page, previousAssistantTurnCount);
   const generation = await readAssistantGenerationState(page).catch(() => EMPTY_GENERATION_STATE);
   const hasResponseActions = await latestAssistantTurnHasResponseActions(page).catch(() => false);
@@ -13601,6 +13619,9 @@ async function fallbackWaitSnapshot(page, previousAssistantTurnCount) {
     generation,
     hasResponseActions
   };
+  if (maxPreviewChars > 0 && snapshot.text.length > 0) {
+    snapshot.latestAssistantPreview = normalizeWhitespace(progress.latestText ?? "").slice(0, maxPreviewChars);
+  }
   if (progress.latestAssistantTurnIndex !== void 0) {
     snapshot.latestAssistantTurnIndex = progress.latestAssistantTurnIndex;
   }
@@ -13684,25 +13705,30 @@ async function readLatest(env, args = {}) {
   return withCommandOutputText(resultOk(data, await contextFromPage(page), data.warnings ?? []));
 }
 async function messageStatus(env, args = {}) {
-  const boot2 = await ensurePage(env);
+  const boot2 = await ensurePage(env, { minimalContext: true });
   if (!boot2.ok) {
     return boot2;
   }
   const page = env.page;
-  const snapshot = await readWaitDomSnapshot(page).catch(() => void 0) ?? await fallbackWaitSnapshot(page, 0);
-  const maxPreviewChars = Math.max(0, args.maxPreviewChars ?? 240);
-  const latestText = snapshot.text.length > 0 ? normalizeWhitespace(await fetchLatestAssistantText(page) ?? "") : "";
+  const requestedPreviewChars = args.maxPreviewChars ?? 240;
+  const maxPreviewChars = Number.isFinite(requestedPreviewChars) ? Math.max(0, Math.trunc(requestedPreviewChars)) : 240;
+  const observation = await readWaitDomSnapshot(page, maxPreviewChars).catch(() => void 0);
+  const snapshot = observation ?? await fallbackWaitSnapshot(page, 0, maxPreviewChars);
+  const generationObserved = observation?.generation.observed ?? (snapshot.generation.active || snapshot.generation.stopped);
   const data = {
     turnCount: snapshot.turnCount,
     assistantTurnCount: snapshot.assistantTurnCount,
-    completionState: completionStateFromGeneration(snapshot.generation, void 0, latestText.length > 0),
+    completionState: completionStateFromGeneration(snapshot.generation, void 0, snapshot.text.length > 0),
     generationActive: snapshot.generation.active,
+    generationObserved,
     generationSignals: snapshot.generation.signals
   };
   if (snapshot.latestAssistantTurnIndex !== void 0) data.latestAssistantTurnIndex = snapshot.latestAssistantTurnIndex;
-  if (latestText.length > 0) {
-    data.latestAssistantTextLength = latestText.length;
-    data.latestAssistantPreview = latestText.length > maxPreviewChars ? `${latestText.slice(0, Math.max(0, maxPreviewChars - 1))}...` : latestText;
+  if (snapshot.text.length > 0) {
+    data.latestAssistantTextLength = snapshot.text.length;
+  }
+  if (snapshot.latestAssistantPreview !== void 0) {
+    data.latestAssistantPreview = snapshot.text.length > maxPreviewChars && maxPreviewChars >= 3 ? `${snapshot.latestAssistantPreview.slice(0, maxPreviewChars - 3)}...` : snapshot.latestAssistantPreview;
   }
   return resultOk(data, await contextFromPage(page));
 }
