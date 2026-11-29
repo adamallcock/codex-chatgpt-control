@@ -602,7 +602,7 @@
     "work.status": {
       "surface": "chat-work-surface-control",
       "fixtures": ["surface-work-basic.json", "command-descriptors.json"],
-      "nodeTests": ["tests/unit/surface-profiles.test.ts", "tests/unit/messages.test.ts"],
+      "nodeTests": ["tests/unit/surface-profiles.test.ts", "tests/unit/work.test.ts"],
       "pythonTests": ["tests/test_primitives.py", "tests/test_async_client.py", "tests/test_surface_models.py"],
       "docs": ["references/backend-protocol.md", "references/python-parity.md", "../../README.md"]
     },
@@ -685,8 +685,8 @@
     },
     "messages.status": {
       "surface": "workflows-primitives-diagnostics",
-      "fixtures": ["command-descriptors.json", "stream-in-progress.ndjson"],
-      "nodeTests": ["tests/unit/messages.test.ts", "tests/unit/client.test.ts", "tests/unit/stream.test.ts"],
+      "fixtures": ["command-descriptors.json", "stream-in-progress.ndjson", "messages-status-unconfirmed.json", "messages-status-active.json"],
+      "nodeTests": ["tests/unit/messages.test.ts", "tests/unit/wait-snapshot.test.ts", "tests/unit/client.test.ts", "tests/unit/stream.test.ts"],
       "pythonTests": ["tests/test_primitives.py", "tests/test_parity_snapshots.py"],
       "docs": ["references/backend-protocol.md", "references/troubleshooting.md", "references/python-parity.md"]
     },

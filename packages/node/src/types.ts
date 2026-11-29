@@ -391,10 +391,12 @@ export type AskReadData = {
 };
 
 export type MessageStatusArgs = {
+  /** Maximum preview length. Zero omits preview text. Defaults to 240. */
   maxPreviewChars?: number;
 };
 
 export type MessageStatusData = {
+  /** Counts cover recognized role-message markers. Tool/progress UI may be separate. */
   turnCount?: number;
   assistantTurnCount: number;
   latestAssistantTurnIndex?: number;
@@ -403,6 +405,8 @@ export type MessageStatusData = {
   latestAssistantTextLength?: number;
   completionState: CompletionState;
   generationActive: boolean;
+  /** False if activity could not be confirmed. Older backends may omit this field. */
+  generationObserved?: boolean;
   generationSignals: string[];
 };
 

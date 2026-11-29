@@ -1,0 +1,10 @@
+{
+  "assistantTurnCount": 0,
+  "completionState": "generating",
+  "generationActive": true,
+  "generationObserved": true,
+  "generationSignals": [
+    "stop"
+  ],
+  "turnCount": 0
+}

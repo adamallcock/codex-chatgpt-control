@@ -66,6 +66,18 @@ await writeGeneratedFixture(
 );
 await writeGeneratedFixture("backend-version.json", "backendResponse", "backend_version", await backendResponse("backend.version"));
 await writeGeneratedFixture("backend-capabilities.json", "capabilities", "backend_capabilities", await backendResult("backend.capabilities"));
+for (const [state, html] of Object.entries({
+  unconfirmed: '<main><div data-message-author-role="assistant">An earlier answer.</div></main>',
+  active: '<main><form><textarea></textarea><button aria-label="Stop"></button></form></main>'
+})) {
+  const result = await backendResult("messages.status", { maxPreviewChars: 8 }, {
+    page: { url: () => "https://chatgpt.com/", content: async () => html }
+  });
+  if (!result.ok) throw new Error(`Could not generate the ${state} messages.status fixture.`);
+  await writeGeneratedFixture(
+    `messages-status-${state}.json`, "messageStatusData", `messages_status_${state}`, result.data
+  );
+}
 await writeGeneratedFixture(
   "messages-stop-needs-confirmation.json",
   "backendResponse",
@@ -772,6 +784,7 @@ function writeManifest() {
   manifest.schemas = sortObjectKeys({
     ...manifest.schemas,
     commandResult: "schemas/command-result.schema.json",
+    messageStatusData: "schemas/message-status-data.schema.json",
     sequencePlan: "schemas/sequence-plan.schema.json",
     agent: "schemas/agent.schema.json"
   });

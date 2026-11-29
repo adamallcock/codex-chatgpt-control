@@ -1,0 +1,11 @@
+{
+  "assistantTurnCount": 1,
+  "completionState": "partial",
+  "generationActive": false,
+  "generationObserved": false,
+  "generationSignals": [],
+  "latestAssistantPreview": "An ea...",
+  "latestAssistantTextLength": 18,
+  "latestAssistantTurnIndex": 1,
+  "turnCount": 1
+}

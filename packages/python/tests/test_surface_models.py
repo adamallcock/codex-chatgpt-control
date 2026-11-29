@@ -4,6 +4,7 @@ from codex_chatgpt_control import (
     ApplyConfigurationData,
     ConfigurationInspectionData,
     DetectExperienceData,
+    MessageStatusData,
     StartWorkData,
     SurfaceProfile,
     WorkStatusData,
@@ -52,12 +53,17 @@ class SurfaceModelTests(unittest.TestCase):
                 "assistantTurnCount": 1,
                 "completionState": "generating",
                 "generationActive": True,
+                "generationSignals": ["stop"],
             },
         })
 
         self.assertEqual(started.task.conversation_id, "sanitized")
         self.assertEqual(status.experience, "work")
         self.assertTrue(status.message["generationActive"])
+        self.assertIsNone(MessageStatusData.from_wire(status.message).generation_observed)
+        status.message["generationObserved"] = True
+        self.assertTrue(MessageStatusData.from_wire(status.message).generation_observed)
+        self.assertIs(status.to_wire()["message"]["generationObserved"], True)
 
     def test_surface_profile_keeps_rollout_context_without_inferring_entitlements(self) -> None:
         profile = SurfaceProfile.from_wire({

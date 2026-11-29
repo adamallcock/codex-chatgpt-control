@@ -1,4 +1,5 @@
 import type { PageLike } from "../types.js";
+import type { AssistantGenerationState } from "./generation-state.js";
 import { localeLabels } from "./locale-labels.js";
 import { isTransientAssistantText } from "./messages.js";
 import { normalizeWhitespace } from "./visible-text.js";
@@ -11,19 +12,17 @@ import { normalizeWhitespace } from "./visible-text.js";
  * only needs change detection until completion. This snapshot returns fixed-size text
  * metadata (normalized length + hash + transient flag) plus generation state and
  * response-action evidence in a single round trip, sampled atomically from the same DOM
- * instant. The full text is fetched once, at loop exit, by the caller.
+ * instant. Wait fetches the full text once, at loop exit. Status can request a bounded
+ * preview from the same sample.
  */
 export type WaitDomSnapshot = {
   turnCount: number;
   assistantTurnCount: number;
   latestAssistantTurnIndex?: number;
   text: WaitTextMetadata;
-  generation: {
-    observed: boolean;
-    active: boolean;
-    stopped: boolean;
-    signals: string[];
-  };
+  /** Observation requires a visible lifecycle signal or a usable idle composer. */
+  generation: AssistantGenerationState;
+  latestAssistantPreview?: string;
   /** undefined means no conversation-turn markers were found; callers fall back to the copy-button locator. */
   hasResponseActions?: boolean;
 };
@@ -63,12 +62,19 @@ export function fnv1a32Hex(text: string): string {
   return (hash >>> 0).toString(16).padStart(8, "0");
 }
 
-export async function readWaitDomSnapshot(page: PageLike): Promise<WaitDomSnapshot | undefined> {
+export async function readWaitDomSnapshot(page: PageLike, maxPreviewChars = 0): Promise<WaitDomSnapshot | undefined> {
   if (typeof page.evaluate !== "function") {
     return undefined;
   }
 
-  return page.evaluate((args: { transient: string[]; stop: string[]; stopped: string[]; send: string[]; actions: string[] }) => {
+  return page.evaluate((args: {
+    transient: string[];
+    stop: string[];
+    stopped: string[];
+    send: string[];
+    actions: string[];
+    maxPreviewChars: number;
+  }) => {
     const __combinedWaitSnapshot = true;
     void __combinedWaitSnapshot;
     const normalizeWs = (value: string) => value.replace(/\s+/g, " ").trim();
@@ -130,13 +136,14 @@ export async function readWaitDomSnapshot(page: PageLike): Promise<WaitDomSnapsh
       if (button.matches("[data-testid='stop-button'], [data-testid*='stop' i]")) return true;
       if (button.closest("[data-testid*='composer' i], [aria-label*='composer' i]") !== null) return true;
       const form = button.closest("form");
-      return form?.querySelector("textarea, [contenteditable='true'], [role='textbox']") !== null;
+      return form != null && form.querySelector("textarea, [contenteditable='true'], [role='textbox']") !== null;
     };
+    const enabled = (element: HTMLElement) =>
+      !(element as HTMLButtonElement).disabled && element.getAttribute("aria-disabled") !== "true";
     const visibleStopButtons = Array.from(document.querySelectorAll("button"))
-      .filter((button): button is HTMLButtonElement => isVisible(button as HTMLElement)
-        && (button as HTMLButtonElement).disabled !== true
-        && button.getAttribute("aria-disabled") !== "true"
-        && isScopedStopControl(button)
+      .filter(button => isScopedStopControl(button)
+        && enabled(button)
+        && isVisible(button)
         && matchingLabels(button, args.send).length === 0
         && matchingLabels(button, args.stop).length > 0);
     const activeSignals = [...new Set(visibleStopButtons.flatMap(button => matchingLabels(button, args.stop)))];
@@ -150,10 +157,28 @@ export async function readWaitDomSnapshot(page: PageLike): Promise<WaitDomSnapsh
         ))
           .filter(element => isVisible(element))
           .flatMap(element => matchingLabels(element, args.stopped)))];
+    const hasIdleComposer = () => {
+      const editors = Array.from(document.querySelectorAll<HTMLElement>(
+        "main textarea:not([readonly]), main [contenteditable='true']"
+      )).filter(editor => editor.id !== "pending-home-input"
+        && enabled(editor)
+        && editor.closest("[aria-busy='true'], [aria-disabled='true'], [aria-readonly='true'], [role='dialog'], [data-message-author-role], [data-chatgpt-search-unit-key]") === null
+        && isVisible(editor));
+      if (editors.length !== 1) return false;
+      const editor = editors[0]!;
+      const composer = editor.closest("form") ?? editor.closest("[data-testid*='composer' i], [aria-label*='composer' i]");
+      if (composer === null) return false;
+      return Array.from(composer.querySelectorAll("button")).some(button => enabled(button)
+        && matchingLabels(button, args.stop).length === 0
+        && (matchingLabels(button, args.send).length > 0 || normalizeLower(button.getAttribute("aria-label")) === "start voice")
+        && isVisible(button));
+    };
+    const active = activeSignals.length > 0;
+    const stopped = stoppedSignals.length > 0;
     const generation = {
-      observed: true,
-      active: activeSignals.length > 0,
-      stopped: stoppedSignals.length > 0,
+      observed: active || stopped || hasIdleComposer(),
+      active,
+      stopped,
       signals: [...new Set([...activeSignals, ...stoppedSignals])].slice(0, 5)
     };
 
@@ -195,14 +220,7 @@ export async function readWaitDomSnapshot(page: PageLike): Promise<WaitDomSnapsh
       }
     }
 
-    const snapshot: {
-      turnCount: number;
-      assistantTurnCount: number;
-      latestAssistantTurnIndex?: number;
-      text: { length: number; hash: string; transient: boolean };
-      generation: { observed: boolean; active: boolean; stopped: boolean; signals: string[] };
-      hasResponseActions?: boolean;
-    } = {
+    const snapshot: WaitDomSnapshot = {
       turnCount: nodes.length,
       assistantTurnCount: assistantNodes.length,
       text: { length: normalizedText.length, hash: textHash, transient },
@@ -210,12 +228,16 @@ export async function readWaitDomSnapshot(page: PageLike): Promise<WaitDomSnapsh
     };
     if (latestAssistantTurnIndex !== undefined) snapshot.latestAssistantTurnIndex = latestAssistantTurnIndex;
     if (hasResponseActions !== undefined) snapshot.hasResponseActions = hasResponseActions;
+    if (args.maxPreviewChars > 0 && normalizedText.length > 0) {
+      snapshot.latestAssistantPreview = normalizedText.slice(0, args.maxPreviewChars);
+    }
     return snapshot;
   }, {
     transient: [...localeLabels.transientAssistant],
     stop: [...localeLabels.stopControl],
     stopped: [...localeLabels.stoppedAssistant],
     send: [...localeLabels.sendButton],
-    actions: [...localeLabels.responseActions]
+    actions: [...localeLabels.responseActions],
+    maxPreviewChars
   });
 }

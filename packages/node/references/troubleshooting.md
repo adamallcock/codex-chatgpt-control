@@ -168,6 +168,8 @@ if (status.data?.completionState === "generating" || status.data?.generationActi
 }
 ```
 
+During a partial page load or a UI transition, `generationObserved` can be false even when old assistant text is visible. Role-message counts can exclude tool and progress UI. To verify a specific response, use its operation handle or pass the pre-submit turn baseline to `messages.wait`.
+
 `maxChars` limits captured text returned by the SDK. It does not control ChatGPT generation. When set and clipping occurs, inspect result warnings and `data.captureLimit`, then rerun without `maxChars` for full capture.
 
 ## Response Branch Ambiguity

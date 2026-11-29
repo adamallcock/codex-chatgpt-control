@@ -107,6 +107,16 @@
       "schema": "commandResult"
     },
     {
+      "case": "messages_status_active",
+      "file": "messages-status-active.json",
+      "schema": "messageStatusData"
+    },
+    {
+      "case": "messages_status_unconfirmed",
+      "file": "messages-status-unconfirmed.json",
+      "schema": "messageStatusData"
+    },
+    {
       "case": "messages_stop_indeterminate",
       "file": "messages-stop-indeterminate.json",
       "schema": "backendResponse"
@@ -451,6 +461,7 @@
     "capabilities": "schemas/capabilities.schema.json",
     "commandDescriptor": "schemas/command-descriptor.schema.json",
     "commandResult": "schemas/command-result.schema.json",
+    "messageStatusData": "schemas/message-status-data.schema.json",
     "operationAction": "schemas/operation-action.schema.json",
     "operationArtifactReceipt": "schemas/operation-artifact-receipt.schema.json",
     "operationBlocker": "schemas/operation-blocker.schema.json",

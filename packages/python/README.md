@@ -151,6 +151,12 @@ Use `work.status`, `work.wait`, `work.steer`, `work.read_latest`, and
 `work.artifacts` after submission. Legacy `modes` APIs remain available for
 existing callers.
 
+For compact polling, use `messages.status(max_preview_chars=0)` in Chat or
+`work.status(max_preview_chars=0)` in Work. Decode the status dictionary with
+`MessageStatusData.from_wire(...)` to read `generation_observed`. In Work the
+status dictionary is under `result.data["message"]`. Treat false or `None` as
+an unconfirmed observation.
+
 ## Blocker Explainability
 
 `explain_blocker(...)` preserves backend blocker dictionaries and returns structured fields plus Markdown for logs or CLI output:
