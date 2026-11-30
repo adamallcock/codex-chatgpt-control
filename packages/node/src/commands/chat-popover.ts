@@ -2,6 +2,11 @@ import { localeLabels } from "../dom/locale-labels.js";
 import { normalizeForLabelMatch } from "../dom/label-match.js";
 import type { LocatorLike, PageLike } from "../types.js";
 
+const MODEL_PICKER_TRIGGER = [
+  'button[data-codex-intelligence-trigger="true"][aria-haspopup="menu"]',
+  'main form:has([contenteditable="true"]) button[aria-label="Select ChatGPT model"][aria-haspopup="menu"]:not([data-message-author-role] *, [data-chatgpt-search-unit-key] *)'
+].join(", ");
+
 export type ChatPopoverSnapshot = {
   view: "simple" | "advanced";
   rootIndex: number;
@@ -19,7 +24,7 @@ export type ChatPopoverSnapshot = {
 /** Inactive model radios retain geometry. Require an owned, active, non-inert view. */
 export async function readChatPopover(page: PageLike): Promise<{ snapshot?: ChatPopoverSnapshot; acted: boolean }> {
   if (page.evaluate === undefined) return { acted: false };
-  const observation = await page.evaluate((config: { powerLabels: string[] }) => {
+  const observation = await page.evaluate((config: { powerLabels: string[]; triggerSelector: string }) => {
     const visible = (element: Element, allowSliderAriaHidden = false): boolean => {
       let current: Node | null = element;
       for (let depth = 0; current !== null && depth < 64; depth += 1) {
@@ -57,9 +62,14 @@ export async function readChatPopover(page: PageLike): Promise<{ snapshot?: Chat
       // Bind this rollout's structural root to its actual composer trigger.
       // Radix can aria-hide the app while the menu is open, so this ownership
       // check uses the expanded trigger; reopening checks actionability anew.
-      const triggers = Array.from(document.querySelectorAll('button[data-codex-intelligence-trigger="true"]'))
-        .filter(trigger => trigger.getAttribute("id") === menu!.getAttribute("aria-labelledby")
-          && trigger.getAttribute("aria-haspopup") === "menu" && trigger.getAttribute("aria-expanded") === "true");
+      const triggerId = menu.getAttribute("aria-labelledby");
+      const menuId = menu.getAttribute("id");
+      const triggers = Array.from(document.querySelectorAll(config.triggerSelector))
+        .filter(trigger => triggerId !== null && triggerId !== ""
+          && trigger.getAttribute("id") === triggerId
+          && trigger.getAttribute("aria-expanded") === "true"
+          && (trigger.getAttribute("data-codex-intelligence-trigger") === "true"
+            || (menuId !== null && menuId !== "" && trigger.getAttribute("aria-controls") === menuId)));
       if (triggers.length !== 1) return { acted: false };
     }
     const nodes: Element[] = [root];
@@ -181,7 +191,7 @@ export async function readChatPopover(page: PageLike): Promise<{ snapshot?: Chat
       }
     }
     return { snapshot, acted: false };
-  }, { powerLabels: localeLabels.configurationAxes.power }).catch(() => ({ acted: false }));
+  }, { powerLabels: localeLabels.configurationAxes.power, triggerSelector: MODEL_PICKER_TRIGGER }).catch(() => ({ acted: false }));
   return observation !== undefined && observation !== null && typeof observation.acted === "boolean" ? observation : { acted: false };
 }
 
@@ -194,7 +204,7 @@ function observedRoot(page: PageLike, snapshot: ChatPopoverSnapshot): LocatorLik
 /** Undefined permits legacy fallback; false prevents another click after a failed current-profile attempt. */
 export async function openChatPopover(page: PageLike): Promise<boolean | undefined> {
   if ((await readChatPopover(page)).snapshot !== undefined) return true;
-  let trigger = page.locator?.('button[data-codex-intelligence-trigger="true"][aria-haspopup="menu"]');
+  let trigger = page.locator?.(MODEL_PICKER_TRIGGER);
   let count = await trigger?.count?.().catch(() => 0) ?? 0;
   if (count === 0) return undefined;
   // Work's SPA transition can retain a hidden home composer. Only a unique
@@ -206,8 +216,9 @@ export async function openChatPopover(page: PageLike): Promise<boolean | undefin
   if (count !== 1) return false;
   if (trigger?.click === undefined || trigger.evaluate === undefined) return undefined;
   const actionable = await trigger.evaluate(element => {
-    if (element.tagName !== "BUTTON" || element.getAttribute("data-codex-intelligence-trigger") !== "true"
-      || element.getAttribute("aria-haspopup") !== "menu") return undefined;
+    if (element.tagName !== "BUTTON" || element.getAttribute("aria-haspopup") !== "menu"
+      || (element.getAttribute("data-codex-intelligence-trigger") !== "true"
+        && element.getAttribute("aria-label") !== "Select ChatGPT model")) return undefined;
     let current: Node | null = element;
     for (let depth = 0; current !== null && depth < 64; depth += 1) {
       if (current.nodeType !== 1) break;

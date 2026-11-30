@@ -16,6 +16,8 @@ const item = (label: string, rest: Partial<MenuItem> = {}): MenuItem => ({
   label, normalized: label.toLowerCase(), ...rest
 });
 
+const triggerSelector = 'button[data-codex-intelligence-trigger="true"][aria-haspopup="menu"], main form:has([contenteditable="true"]) button[aria-label="Select ChatGPT model"][aria-haspopup="menu"]:not([data-message-author-role] *, [data-chatgpt-search-unit-key] *)';
+
 describe("Chat model and effort configuration classification", () => {
   it("keeps the axis name separate from the active value and uniquely checked model", () => {
     const result = configurationInspectionFromSurface("chat", "chat_simplified_v1", [], {
@@ -71,7 +73,7 @@ describe("Chat model and effort configuration classification", () => {
 });
 
 
-function popoverDom(labels = ["Low", "Medium", "High"], work = false, currentProfile = false) {
+function popoverDom(labels = ["Low", "Medium", "High"], work = false, currentProfile = false, labelledComposer = false) {
   const slider = element("span", { role: "slider", "aria-hidden": "true", "aria-valuemin": "0", "aria-valuemax": String(labels.length - 1), "aria-valuenow": "1" });
   const description = element("span", { id: "power-value" });
   const power = element("div", { role: "menuitem", "aria-label": "Power", "aria-describedby": "power-value" },
@@ -89,10 +91,18 @@ function popoverDom(labels = ["Low", "Medium", "High"], work = false, currentPro
   const owner = element("div", currentProfile ? {} : { "data-has-slider": "true", "data-has-advanced-view": "true", "data-model-selection-view": "true" },
     ...(currentProfile ? [] : [toggle]), ...(work ? [speed] : []), simple, advanced);
   const root = currentProfile ? owner : element("div", { "data-testid": "composer-intelligence-picker-content" }, owner);
-  const menu = element("div", { role: "menu", "data-state": "open", "aria-labelledby": "menu-trigger" }, root);
+  const menu = element("div", { id: "model-menu", role: "menu", "data-state": "open", "aria-labelledby": "menu-trigger" }, root);
   const trigger = element("button", { id: "menu-trigger",
     ...(currentProfile ? { "data-codex-intelligence-trigger": "true", "aria-haspopup": "menu", "aria-expanded": "true" } : {}) }, "Thinking effort");
   const document = new DomNode("#document", {}, [trigger, menu]);
+  if (labelledComposer) {
+    delete trigger.attributes["data-codex-intelligence-trigger"];
+    trigger.attributes["aria-label"] = "Select ChatGPT model";
+    trigger.attributes["aria-controls"] = "model-menu";
+  }
+  const matchesTrigger = () => currentProfile && trigger.getAttribute("aria-haspopup") === "menu"
+    && (trigger.getAttribute("data-codex-intelligence-trigger") === "true"
+      || (labelledComposer && trigger.getAttribute("aria-label") === "Select ChatGPT model"));
   let reopens = 0;
   let toggles = 0;
   let modelClicks = 0;
@@ -126,7 +136,7 @@ function popoverDom(labels = ["Low", "Medium", "High"], work = false, currentPro
   document.querySelectorAll = selector => {
     if (selector === '[data-testid="composer-intelligence-picker-content"]') return currentProfile ? [] : [root];
     if (selector === '[data-model-picker-view]') return currentProfile ? [root] : [];
-    if (selector === 'button[data-codex-intelligence-trigger="true"]') return currentProfile && trigger.getAttribute("data-codex-intelligence-trigger") === "true" ? [trigger] : [];
+    if (selector === triggerSelector) return matchesTrigger() ? [trigger] : [];
     throw new Error(`Unconfigured selector: ${selector}`);
   };
   vi.stubGlobal("document", document);
@@ -138,8 +148,8 @@ function popoverDom(labels = ["Low", "Medium", "High"], work = false, currentPro
     title: async () => "ChatGPT",
     locator: selector => {
       if (selector === '[role="menu"][aria-labelledby="menu-trigger"]') return { count: async () => 1, press: async key => { expect(key).toBe("Escape"); menu.attributes["data-state"] = "closed"; trigger.attributes["aria-expanded"] = "false"; } };
-      if (selector === '[id="menu-trigger"]' || selector === 'button[data-codex-intelligence-trigger="true"][aria-haspopup="menu"]') return {
-        count: async () => selector.startsWith('[id=') || currentProfile ? 1 : 0,
+      if (selector === '[id="menu-trigger"]' || selector === triggerSelector) return {
+        count: async () => selector.startsWith('[id=') || matchesTrigger() ? 1 : 0,
         evaluate: async fn => fn(trigger as unknown as Element), click: async () => { reopens += 1; menu.attributes["data-state"] = "open"; trigger.attributes["aria-expanded"] = "true"; setView("simple"); } };
       expect(selector).toBe(currentProfile ? '[data-model-picker-view]' : '[data-testid="composer-intelligence-picker-content"]');
       const rootLocator: LocatorLike = { count: async () => 1, nth: index => { expect(index).toBe(0); return rootLocator; }, locator: scoped => {
@@ -243,10 +253,10 @@ describe("current model picker without composer test IDs", () => {
     const hidden = element("button", { id: "retained-home-trigger", "data-codex-intelligence-trigger": "true", "aria-haspopup": "menu", "aria-expanded": "false" });
     hidden.rect = bothVisible ? { width: 100, height: 20 } : { width: 0, height: 0 };
     const query = fixture.document.querySelectorAll;
-    fixture.document.querySelectorAll = selector => selector === 'button[data-codex-intelligence-trigger="true"]'
+    fixture.document.querySelectorAll = selector => selector === triggerSelector
       ? [hidden, fixture.trigger] : query(selector);
     const locator = fixture.page.locator!;
-    const actual = locator('button[data-codex-intelligence-trigger="true"][aria-haspopup="menu"]');
+    const actual = locator(triggerSelector);
     const visibleFilter = vi.fn((options: Record<string, unknown>): LocatorLike => {
       expect(options).toEqual({ visible: true });
       return bothVisible ? { count: async () => 2 } : actual;
@@ -256,6 +266,25 @@ describe("current model picker without composer test IDs", () => {
     expect(await openChatPopover(fixture.page)).toBe(!bothVisible);
     expect(visibleFilter).toHaveBeenCalledTimes(1);
     expect(fixture.reopens()).toBe(bothVisible ? 0 : 1);
+  });
+
+  it.each([false, true])("opens and reads an owned labelled composer picker (work=%s)", async work => {
+    const fixture = popoverDom(labels, work, true, true);
+    fixture.menu.attributes["data-state"] = "closed";
+    fixture.trigger.attributes["aria-expanded"] = "false";
+    expect(await openChatPopover(fixture.page)).toBe(true);
+    expect(await inspectChatPopover(fixture.page)).toMatchObject({
+      activeModel: work ? "GPT-5.6 Sol" : "Latest",
+      effort: "Medium"
+    });
+  });
+
+  it("rejects a labelled opener with a broken menu link", async () => {
+    const fixture = popoverDom(labels, false, true, true);
+    fixture.trigger.attributes["aria-controls"] = "another-menu";
+    expect((await readChatPopover(fixture.page)).snapshot).toBeUndefined();
+    expect(await selectChatPopoverEffort(fixture.page, ["Pro"])).toBeUndefined();
+    expect(fixture.presses).toEqual([]);
   });
 
   it("searches DOM-provided effort labels and verifies the final Pro value", async () => {

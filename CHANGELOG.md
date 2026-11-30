@@ -7,6 +7,8 @@
 - Captures a bounded assistant preview with the status snapshot. A zero preview
   limit returns metadata alone.
 - Exposes the shared status fields through Python's `MessageStatusData` model.
+- Restores Chat and Work model picker verification on the current English
+  composer by checking the labelled trigger and its menu ownership.
 - Updates the development lockfile for the Vitest, Vite, fast-uri, and
   source-map-js advisories reported by CI.
 
