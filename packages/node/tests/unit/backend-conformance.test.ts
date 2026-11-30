@@ -85,6 +85,26 @@ describe("backend conformance", () => {
     expect(normalizeDynamic(await backend.ask(args))).toEqual(normalizeDynamic(await inProcess.ask(args)));
   });
 
+  it("preserves unconfirmed generation through the status backend command", async () => {
+    const { inProcess, backend } = createClientPair(() => deterministicOptions({
+      page: {
+        url: () => "https://chatgpt.com/c/sanitized",
+        content: async () => '<main><div data-message-author-role="assistant">An earlier answer.</div></main>'
+      }
+    }));
+    const expected = await inProcess.messages.status({ maxPreviewChars: 0 });
+    const actual = await backend.messages.status({ maxPreviewChars: 0 });
+
+    expect(normalizeDynamic(actual)).toEqual(normalizeDynamic(expected));
+    expect(actual.data).toMatchObject({
+      assistantTurnCount: 1,
+      latestAssistantTextLength: 18,
+      generationObserved: false,
+      generationActive: false
+    });
+    expect(actual.data?.latestAssistantPreview).toBeUndefined();
+  });
+
   it("matches stream event names and final status", async () => {
     const { inProcess, backend } = createClientPair(() => deterministicOptions({ limits: { maxPromptsPerRun: 0 } }));
     const inProcessStream = inProcess.runner.run(inProcess.agent({ name: "stream-agent" }), "hi", { stream: true });

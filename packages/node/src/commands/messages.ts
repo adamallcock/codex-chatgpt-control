@@ -820,11 +820,14 @@ export async function waitForMessage(
       } satisfies CommandResult<WaitData>);
     }
 
+    // A successful atomic scan preserves the wait verification path when a completed
+    // answer and its actions are visible without an observable composer.
+    const generationInspected = snapshot.generation.observed || (probeResult.ok && probeResult.value !== undefined);
     const metadataComplete = targetReached
       && snapshot.text.length > 0
       && !snapshot.text.transient
       && Date.now() - lastChangedAt >= stableMs
-      && snapshot.generation.observed
+      && generationInspected
       && !snapshot.generation.active
       && !snapshot.generation.stopped
       && hasResponseActions;
@@ -838,7 +841,7 @@ export async function waitForMessage(
         latestText,
         stableMs,
         textStableForMs: Date.now() - lastChangedAt,
-        generation: snapshot.generation,
+        generation: { ...snapshot.generation, observed: generationInspected },
         hasResponseActions
       };
       if (fetchedMetadata.hash === snapshot.text.hash && isResponseComplete(completionSnapshot)) {
@@ -952,7 +955,11 @@ async function waitSnapshotFromProbeResult(
  * Reuses the standalone facet probes, which carry their own content/locator fallbacks;
  * text metadata is computed SDK-side from the extracted text.
  */
-async function fallbackWaitSnapshot(page: PageLike, previousAssistantTurnCount: number): Promise<WaitDomSnapshot> {
+async function fallbackWaitSnapshot(
+  page: PageLike,
+  previousAssistantTurnCount: number,
+  maxPreviewChars = 0
+): Promise<WaitDomSnapshot> {
   const progress = await fallbackAssistantProgressSnapshot(page, previousAssistantTurnCount);
   const generation = await readAssistantGenerationState(page).catch(() => EMPTY_GENERATION_STATE);
   const hasResponseActions = await latestAssistantTurnHasResponseActions(page).catch(() => false);
@@ -963,6 +970,9 @@ async function fallbackWaitSnapshot(page: PageLike, previousAssistantTurnCount: 
     generation,
     hasResponseActions
   };
+  if (maxPreviewChars > 0 && snapshot.text.length > 0) {
+    snapshot.latestAssistantPreview = normalizeWhitespace(progress.latestText ?? "").slice(0, maxPreviewChars);
+  }
   if (progress.latestAssistantTurnIndex !== undefined) {
     snapshot.latestAssistantTurnIndex = progress.latestAssistantTurnIndex;
   }
@@ -1075,33 +1085,36 @@ export async function messageStatus(
   env: RuntimeEnv,
   args: MessageStatusArgs = {}
 ): Promise<CommandResult<MessageStatusData>> {
-  const boot = await ensurePage(env);
+  const boot = await ensurePage(env, { minimalContext: true });
   if (!boot.ok) {
     return boot as CommandResult<MessageStatusData>;
   }
 
   const page = env.page!;
-  // Reuse the combined wait-snapshot evaluate for counts and generation state in a single
-  // round trip; it never carries full assistant text, so a bounded preview is fetched
-  // separately below only when the snapshot proves an assistant turn has text.
-  const snapshot = await readWaitDomSnapshot(page).catch(() => undefined) ?? await fallbackWaitSnapshot(page, 0);
-  const maxPreviewChars = Math.max(0, args.maxPreviewChars ?? 240);
-  const latestText = snapshot.text.length > 0
-    ? normalizeWhitespace(await fetchLatestAssistantText(page) ?? "")
-    : "";
+  const requestedPreviewChars = args.maxPreviewChars ?? 240;
+  const maxPreviewChars = Number.isFinite(requestedPreviewChars) ? Math.max(0, Math.trunc(requestedPreviewChars)) : 240;
+  const observation = await readWaitDomSnapshot(page, maxPreviewChars).catch(() => undefined);
+  const snapshot = observation ?? await fallbackWaitSnapshot(page, 0, maxPreviewChars);
+  // The fallback can report explicit lifecycle signals. A successful fallback DOM
+  // read alone cannot establish a ready, idle surface.
+  const generationObserved = observation?.generation.observed
+    ?? (snapshot.generation.active || snapshot.generation.stopped);
   const data: MessageStatusData = {
     turnCount: snapshot.turnCount,
     assistantTurnCount: snapshot.assistantTurnCount,
-    completionState: completionStateFromGeneration(snapshot.generation, undefined, latestText.length > 0),
+    completionState: completionStateFromGeneration(snapshot.generation, undefined, snapshot.text.length > 0),
     generationActive: snapshot.generation.active,
+    generationObserved,
     generationSignals: snapshot.generation.signals
   };
   if (snapshot.latestAssistantTurnIndex !== undefined) data.latestAssistantTurnIndex = snapshot.latestAssistantTurnIndex;
-  if (latestText.length > 0) {
-    data.latestAssistantTextLength = latestText.length;
-    data.latestAssistantPreview = latestText.length > maxPreviewChars
-      ? `${latestText.slice(0, Math.max(0, maxPreviewChars - 1))}...`
-      : latestText;
+  if (snapshot.text.length > 0) {
+    data.latestAssistantTextLength = snapshot.text.length;
+  }
+  if (snapshot.latestAssistantPreview !== undefined) {
+    data.latestAssistantPreview = snapshot.text.length > maxPreviewChars && maxPreviewChars >= 3
+      ? `${snapshot.latestAssistantPreview.slice(0, maxPreviewChars - 3)}...`
+      : snapshot.latestAssistantPreview;
   }
 
   return resultOk(data, await contextFromPage(page));

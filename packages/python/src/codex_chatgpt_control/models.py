@@ -259,6 +259,19 @@ class StartWorkData(WireModel):
     response: dict[str, Any] | None = None
 
 
+class MessageStatusData(WireModel):
+    turn_count: int | None = Field(default=None, alias="turnCount")
+    assistant_turn_count: int = Field(alias="assistantTurnCount")
+    latest_assistant_turn_index: int | None = Field(default=None, alias="latestAssistantTurnIndex")
+    latest_assistant_text: str | None = Field(default=None, alias="latestAssistantText")
+    latest_assistant_preview: str | None = Field(default=None, alias="latestAssistantPreview")
+    latest_assistant_text_length: int | None = Field(default=None, alias="latestAssistantTextLength")
+    completion_state: Literal["complete", "generating", "stopped", "partial", "unknown"] = Field(alias="completionState")
+    generation_active: bool = Field(alias="generationActive")
+    generation_observed: bool | None = Field(default=None, alias="generationObserved")
+    generation_signals: list[str] = Field(alias="generationSignals")
+
+
 class WorkStatusData(WireModel):
     experience: Literal["work"]
     task: WorkTaskRef

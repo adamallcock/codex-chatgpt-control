@@ -111,6 +111,11 @@ Legacy `mode` inputs and `modes.set/get` remain supported. New code should use
 `experience` and strict `configuration` because Chat and Work expose different
 nested axes.
 
+For compact polling, call `messages.status({ maxPreviewChars: 0 })` or
+`work.status({ maxPreviewChars: 0 })`. A false or missing `generationObserved`
+means the visible generation state is unconfirmed. For Work, read this field
+under `result.data.message`.
+
 Reuse a user-open ChatGPT thread without replacing the tab:
 
 ```ts

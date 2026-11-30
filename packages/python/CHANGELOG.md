@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.1a7
+
+- Exposes generation observation and preview fields through
+  `MessageStatusData.from_wire(...)` for Chat and Work status.
+- Inherits bounded status previews and supports metadata-only polling with
+  `max_preview_chars=0`.
+
 ## 0.5.1a6
 
 - Inherits current conversation and exact-filename preview support through the

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.5.1-alpha.7
+
+- Adds `generationObserved` to Chat and Work status so callers can detect an
+  unconfirmed sample during page loading or transitions. [Issue #49](https://github.com/adamallcock/codex-chatgpt-control/issues/49)
+- Captures a bounded assistant preview with the status snapshot. A zero preview
+  limit returns metadata alone.
+- Exposes the shared status fields through Python's `MessageStatusData` model.
+- Restores Chat and Work model picker verification on the current English
+  composer by checking the labelled trigger and its menu ownership.
+- Updates the development lockfile for the Vitest, Vite, fast-uri, and
+  source-map-js advisories reported by CI.
+
 ## 0.5.1-alpha.6
 
 - Recognizes the current owned Chat model picker when Pro is already selected,

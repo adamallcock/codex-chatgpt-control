@@ -66,6 +66,7 @@ import type {
   InspectConfigurationArgs,
   ListArtifactsArgs,
   MessageStatusArgs,
+  MessageStatusData,
   StopGenerationArgs,
   StopGenerationData,
   NewThreadArgs,
@@ -220,7 +221,7 @@ export type ChatGPTBackendClient = {
     ask(args: { text: string; wait?: boolean | WaitArgs; read?: boolean | ReadLatestArgs; timeoutMs?: number }): Promise<CommandResult<unknown>>;
     wait(args?: WaitArgs): Promise<CommandResult<unknown>>;
     readLatest(args?: ReadLatestArgs): Promise<CommandResult<unknown>>;
-    status(args?: MessageStatusArgs): Promise<CommandResult<unknown>>;
+    status(args?: MessageStatusArgs): Promise<CommandResult<MessageStatusData>>;
     stop(args: StopGenerationArgs): Promise<CommandResult<StopGenerationData>>;
     waitAndRead(args?: WaitArgs & ReadLatestArgs): Promise<CommandResult<unknown>>;
   };

@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://local.codex-chatgpt-control/contracts/v1/message-status-data.schema.json",
+  "type": "object",
+  "required": ["assistantTurnCount", "completionState", "generationActive", "generationSignals"],
+  "additionalProperties": true,
+  "properties": {
+    "turnCount": { "type": "integer", "minimum": 0 },
+    "assistantTurnCount": { "type": "integer", "minimum": 0 },
+    "latestAssistantTurnIndex": { "type": "integer", "minimum": 1 },
+    "latestAssistantText": { "type": "string" },
+    "latestAssistantPreview": { "type": "string" },
+    "latestAssistantTextLength": { "type": "integer", "minimum": 0 },
+    "completionState": { "enum": ["complete", "generating", "stopped", "partial", "unknown"] },
+    "generationActive": { "type": "boolean" },
+    "generationObserved": {
+      "type": "boolean",
+      "description": "True when a visible generation signal or an observable idle composer established the sampled state. Older backends may omit this field."
+    },
+    "generationSignals": { "type": "array", "items": { "type": "string" } }
+  }
+}

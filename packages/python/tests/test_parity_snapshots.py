@@ -10,6 +10,7 @@ from codex_chatgpt_control.models import (
     ChatGPTAgentModel,
     CommandDescriptor,
     CommandResult,
+    MessageStatusData,
     SequencePlan,
     SurfaceProfile,
 )
@@ -80,6 +81,10 @@ class PythonParitySnapshotTests(unittest.TestCase):
                     model = ChatGPTResponse.from_wire(payload["response"])
                 elif fixture["schema"] == "commandResult":
                     model = CommandResult.from_wire(payload["result"])
+                elif fixture["schema"] == "messageStatusData":
+                    model = MessageStatusData.from_wire(payload)
+                    self.assertIsNotNone(model.generation_observed)
+                    self.assertEqual(model.to_wire(), payload)
                 elif fixture["schema"] == "commandDescriptor":
                     model = CommandDescriptor.from_wire(payload)
                 elif fixture["schema"] == "sequencePlan":

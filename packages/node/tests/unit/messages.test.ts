@@ -640,6 +640,7 @@ describe("extractMessagesFromHtml", () => {
         assistantCount: 2,
         latestAssistantText: "new answer",
         hasStopControl: false,
+        generationObserved: false,
         hasResponseActions: true
       }
     ]);
@@ -1043,7 +1044,8 @@ describe("extractMessagesFromHtml", () => {
     expect(result.data).toMatchObject({
       completionState: "generating",
       generationActive: true,
-      latestAssistantPreview: "I will now ...",
+      generationObserved: true,
+      latestAssistantPreview: "I will no...",
       latestAssistantTextLength: 28
     });
   });
@@ -1585,6 +1587,7 @@ type WaitSnapshot = {
   latestAssistantTurnIndex?: number;
   latestAssistantText: string;
   hasStopControl: boolean;
+  generationObserved?: boolean;
   stopButtonAria?: string;
   stoppedText?: string;
   hasResponseActions: boolean;
@@ -1614,7 +1617,10 @@ function scriptedWaitPage(snapshots: WaitSnapshot[]): PageLike {
           assistantTurnCount: snapshot.assistantCount,
           latestAssistantTurnIndex: snapshot.latestAssistantTurnIndex ?? snapshot.totalCount,
           text: waitTextMetadata(snapshot.latestAssistantText),
-          generation: { observed: true, active, stopped, signals },
+          latestAssistantPreview: snapshot.latestAssistantText.slice(
+            0, (arg as { maxPreviewChars: number }).maxPreviewChars
+          ),
+          generation: { observed: snapshot.generationObserved ?? true, active, stopped, signals },
           hasResponseActions: snapshot.latestTurnHasResponseActions ?? snapshot.hasResponseActions
         } as T;
       }

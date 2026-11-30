@@ -235,6 +235,9 @@ for (const fixture of manifest.fixtures) {
     assertRunResult(payload.result, fixture.file);
   } else if (fixture.schema === "commandResult") {
     assertCommandResult(payload.result, fixture.file);
+  } else if (fixture.schema === "messageStatusData") {
+    assert(typeof payload.generationObserved === "boolean", `${fixture.file} missing generationObserved.`);
+    assertNoPythonSnakeCase(payload, fixture.file);
   } else if (fixture.schema === "response") {
     assertResponse(payload.response, fixture.file);
   } else if (fixture.schema === "commandDescriptor") {

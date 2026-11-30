@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.1-alpha.7
+
+- Adds `generationObserved` to `messages.status()` and `work.status()`. A
+  missing or partially loaded composer can yield an unconfirmed observation.
+- Samples assistant text length and a bounded preview together. Set
+  `maxPreviewChars: 0` to omit the preview.
+- Restores model and effort verification on the current English Chat and Work
+  composer, where the picker trigger has an accessible label and a linked menu.
+- Updates the development lockfile to Vitest 4.1.12, Vite 8.3.3, fast-uri
+  3.1.9, and source-map-js 1.2.2.
+
 ## 0.5.1-alpha.6
 
 - Recognizes the current owned Chat model picker when Pro is already selected,

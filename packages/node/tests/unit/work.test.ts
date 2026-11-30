@@ -55,6 +55,10 @@ describe("Work task orchestration", () => {
 
     expect(result.ok).toBe(true);
     expect(result.data?.experience).toBe("work");
+    expect(result.data?.message).toMatchObject({
+      generationActive: false,
+      generationObserved: false
+    });
     expect(result.data?.artifacts).toBeUndefined();
     expect(page.artifactScanCount()).toBe(0);
   });
@@ -163,6 +167,7 @@ function workPage({
           },
           generation: {
             active: hasPartialAssistant(),
+            observed: hasPartialAssistant(),
             stopped: false,
             signals: hasPartialAssistant() ? ["stop generating"] : []
           },

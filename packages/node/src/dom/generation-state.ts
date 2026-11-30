@@ -7,7 +7,7 @@ export type GenerationStateReadOptions = {
 };
 
 export type AssistantGenerationState = {
-  /** True only when the page DOM was inspected successfully. */
+  /** Whether the generation probe established the state for its caller. */
   observed: boolean;
   active: boolean;
   stopped: boolean;
