@@ -13463,6 +13463,10 @@ function escapeRegExp3(value) {
 }
 
 // src/commands/chat-popover.ts
+var MODEL_PICKER_TRIGGER = [
+  'button[data-codex-intelligence-trigger="true"][aria-haspopup="menu"]',
+  'main form:has([contenteditable="true"]) button[aria-label="Select ChatGPT model"][aria-haspopup="menu"]:not([data-message-author-role] *, [data-chatgpt-search-unit-key] *)'
+].join(", ");
 async function readChatPopover(page) {
   if (page.evaluate === void 0) return { acted: false };
   const observation = await page.evaluate((config) => {
@@ -13499,7 +13503,9 @@ async function readChatPopover(page) {
     if (menu?.getAttribute("data-state") !== "open" || !visible(menu)) return { acted: false };
     const currentProfile = root.hasAttribute("data-model-picker-view");
     if (currentProfile) {
-      const triggers = Array.from(document.querySelectorAll('button[data-codex-intelligence-trigger="true"]')).filter((trigger) => trigger.getAttribute("id") === menu.getAttribute("aria-labelledby") && trigger.getAttribute("aria-haspopup") === "menu" && trigger.getAttribute("aria-expanded") === "true");
+      const triggerId2 = menu.getAttribute("aria-labelledby");
+      const menuId = menu.getAttribute("id");
+      const triggers = Array.from(document.querySelectorAll(config.triggerSelector)).filter((trigger) => triggerId2 !== null && triggerId2 !== "" && trigger.getAttribute("id") === triggerId2 && trigger.getAttribute("aria-expanded") === "true" && (trigger.getAttribute("data-codex-intelligence-trigger") === "true" || menuId !== null && menuId !== "" && trigger.getAttribute("aria-controls") === menuId));
       if (triggers.length !== 1) return { acted: false };
     }
     const nodes = [root];
@@ -13609,7 +13615,7 @@ async function readChatPopover(page) {
       }
     }
     return { snapshot: snapshot2, acted: false };
-  }, { powerLabels: localeLabels.configurationAxes.power }).catch(() => ({ acted: false }));
+  }, { powerLabels: localeLabels.configurationAxes.power, triggerSelector: MODEL_PICKER_TRIGGER }).catch(() => ({ acted: false }));
   return observation !== void 0 && observation !== null && typeof observation.acted === "boolean" ? observation : { acted: false };
 }
 function observedRoot(page, snapshot2) {
@@ -13618,7 +13624,7 @@ function observedRoot(page, snapshot2) {
 }
 async function openChatPopover(page) {
   if ((await readChatPopover(page)).snapshot !== void 0) return true;
-  let trigger = page.locator?.('button[data-codex-intelligence-trigger="true"][aria-haspopup="menu"]');
+  let trigger = page.locator?.(MODEL_PICKER_TRIGGER);
   let count = await trigger?.count?.().catch(() => 0) ?? 0;
   if (count === 0) return void 0;
   if (count > 1 && count <= 8 && typeof trigger?.filter === "function") {
@@ -13628,7 +13634,7 @@ async function openChatPopover(page) {
   if (count !== 1) return false;
   if (trigger?.click === void 0 || trigger.evaluate === void 0) return void 0;
   const actionable = await trigger.evaluate((element) => {
-    if (element.tagName !== "BUTTON" || element.getAttribute("data-codex-intelligence-trigger") !== "true" || element.getAttribute("aria-haspopup") !== "menu") return void 0;
+    if (element.tagName !== "BUTTON" || element.getAttribute("aria-haspopup") !== "menu" || element.getAttribute("data-codex-intelligence-trigger") !== "true" && element.getAttribute("aria-label") !== "Select ChatGPT model") return void 0;
     let current = element;
     for (let depth = 0; current !== null && depth < 64; depth += 1) {
       if (current.nodeType !== 1) break;
